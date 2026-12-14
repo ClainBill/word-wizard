@@ -39,36 +39,55 @@
   const escJs = (q) => (s) => s.replace(/\r?\n/g, " ").replace(new RegExp(`(^|[^\\\\])${q}`, "g"), `$1\\${q}`).replace(new RegExp(`(^|[^\\\\])${q}`, "g"), `$1\\${q}`);
   const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
-  // ---- 2. Once the page has built itself, mark the static text as editable ----
-  let editing = true, hosts = [];
+  // ---- 2. Once the page has built itself, give each piece of static text its own field ----
+  // Every text run in the source becomes one <ww-text> field. A styled piece (<em>, <b>, a link)
+  // is therefore its own field: typing can't spill across it, and emptying a field leaves the
+  // field (and its styling) in place to type into again. Leading/trailing whitespace stays
+  // outside the field so the spacing between pieces can't be lost by accident.
+  let editing = true, live = [];
   const panel = { meta: new Map(), js: new Map() }; // index → edited value
-  const depth = (el) => { let d = 0; for (; el; el = el.parentElement) d++; return d; };
+  const runOfSpan = new Map();
 
-  function setupHosts() {
-    const good = new Set(runs.filter((r) => r.node.isConnected && r.node.data === r.orig).map((r) => r.node));
-    const cands = [...new Set([...good].map((n) => n.parentElement))].sort((x, y) => depth(x) - depth(y));
-    for (const el of cands) {
-      if (el.parentElement.closest("[data-ww-host]")) continue;
-      if (!textNodes(el).every((n) => good.has(n))) continue; // a demo rewrites part of it
-      el.setAttribute("data-ww-host", "");
-      hosts.push(el);
-      for (const n of textNodes(el)) runOf.get(n).host = el;
+  function setupRuns() {
+    for (const r of runs) {
+      if (!r.node.isConnected || r.node.data !== r.orig) continue; // a page script rewrote it
+      const lead = r.orig.match(/^\s*/)[0];
+      const core = r.orig.slice(lead.length).replace(/\s+$/, "");
+      const trail = r.orig.slice(lead.length + core.length);
+      const span = document.createElement("ww-text");
+      span.textContent = core;
+      const frag = document.createDocumentFragment();
+      if (lead) frag.append(lead);
+      frag.append(span);
+      if (trail) frag.append(trail);
+      r.node.replaceWith(frag);
+      Object.assign(r, { span, lead, trail, core });
+      live.push(r);
+      runOfSpan.set(span, r);
     }
-    // Demos that rewrite their text later (search captions, flashcards) lose editability.
+    // Text a page script rewrites later (demos, captions) stops being editable.
+    // That includes a field removed wholesale, e.g. by a script setting its parent's textContent.
     new MutationObserver((recs) => {
       if (userEdit) return;
+      const hit = new Set();
       for (const rec of recs) {
         const el = rec.target.nodeType === 1 ? rec.target : rec.target.parentElement;
-        const h = el?.closest("[data-ww-host]");
-        if (h) dropHost(h);
+        const s = el?.closest("ww-text");
+        if (s) hit.add(s);
+        for (const n of rec.removedNodes) {
+          if (n.nodeType !== 1) continue;
+          if (n.localName === "ww-text") hit.add(n);
+          n.querySelectorAll("ww-text").forEach((x) => hit.add(x));
+        }
       }
+      for (const s of hit) if (runOfSpan.has(s)) dropRun(runOfSpan.get(s));
     }).observe(document.body, { childList: true, characterData: true, subtree: true });
     setEditing(editing);
   }
-  function dropHost(h) {
-    h.removeAttribute("contenteditable"); h.removeAttribute("data-ww-host"); h.removeAttribute("data-ww-dirty");
-    hosts = hosts.filter((x) => x !== h);
-    for (const r of runs) if (r.host === h) r.host = null;
+  function dropRun(r) {
+    r.span.removeAttribute("contenteditable"); r.span.removeAttribute("data-ww-dirty");
+    live = live.filter((x) => x !== r);
+    runOfSpan.delete(r.span);
     ui.render();
   }
   // true while a change comes from you typing rather than from a page script
@@ -78,12 +97,12 @@
   function setEditing(on) {
     editing = on;
     document.documentElement.classList.toggle("ww-on", on);
-    for (const h of hosts) on ? h.setAttribute("contenteditable", "plaintext-only") : h.removeAttribute("contenteditable");
+    for (const r of live) on ? r.span.setAttribute("contenteditable", "plaintext-only") : r.span.removeAttribute("contenteditable");
     ui.render();
   }
 
-  // ---- 3. Keep edits inside the original text runs ----
-  const inHost = (e) => editing && e.target instanceof Element && e.target.closest("[data-ww-host]");
+  // ---- 3. Keep edits plain words ----
+  const inHost = (e) => editing && e.target instanceof Element && e.target.closest("ww-text[contenteditable]");
   // stop demos, links and buttons reacting while you're editing their words
   for (const type of ["click", "keydown", "keyup", "keypress", "pointerdown", "mousedown"]) {
     window.addEventListener(type, (e) => {
@@ -101,11 +120,6 @@
     if (t === "insertParagraph" || t === "insertLineBreak" || t.startsWith("format") || t === "insertFromDrop" || t === "deleteByDrag") {
       e.preventDefault();
       if (t !== "insertFromDrop") ui.hint("Line breaks and formatting can't be added here — just the words.");
-      return;
-    }
-    if (e.getTargetRanges().some((r) => !r.collapsed && r.startContainer !== r.endContainer)) {
-      e.preventDefault();
-      ui.hint("That selection crosses italics, bold or a link. Edit each piece separately.");
     }
   }, true);
   document.addEventListener("paste", (e) => {
@@ -115,24 +129,33 @@
     document.execCommand("insertText", false, e.clipboardData.getData("text/plain").replace(/\s*\n\s*/g, " "));
   }, true);
   document.addEventListener("input", (e) => {
-    const h = inHost(e);
-    if (h) { markDirty(h); ui.render(); }
+    const s = inHost(e);
+    if (s) { markDirty(s); ui.render(); }
   }, true);
 
-  const valueOf = (r) => (r.node.isConnected ? r.node.data : r.host.isConnected ? "" : null);
-  function markDirty(h) {
-    h.toggleAttribute("data-ww-dirty", runs.some((r) => r.host === h && valueOf(r) !== r.orig));
+  // Typing spaces in an editable field can leave non-breaking spaces; turn them back into
+  // ordinary ones unless the source used them on purpose.
+  const valueOf = (r) => {
+    if (!r.span.isConnected) return null;
+    let v = r.span.textContent;
+    if (!r.orig.includes(" ")) v = v.replace(/ /g, " ");
+    // the spacing around a field already lives outside it, so don't double it up
+    if (r.lead) v = v.replace(/^ +/, "");
+    if (r.trail) v = v.replace(/ +$/, "");
+    return r.lead + v + r.trail;
+  };
+  function markDirty(span) {
+    const r = runOfSpan.get(span);
+    if (r) span.toggleAttribute("data-ww-dirty", valueOf(r) !== r.orig);
   }
 
   function collect() {
-    const edits = [], stray = [];
-    for (const r of runs) {
-      if (!r.host) continue;
+    const edits = [];
+    for (const r of live) {
       const v = valueOf(r);
       if (v === null || v === r.orig) continue;
       edits.push({ kind: "texts", index: r.i, old: r.raw, raw: reencode(r.raw, v, escText), before: r.orig, after: v, run: r });
     }
-    for (const h of hosts) for (const n of textNodes(h)) if (!runOf.has(n)) stray.push(n.data.trim());
     for (const kind of ["meta", "js"]) {
       for (const [i, v] of panel[kind]) {
         const s = WW[kind][i];
@@ -142,15 +165,15 @@
         edits.push({ kind, index: i, old: s.raw, raw, before, after: v, label: s.label });
       }
     }
-    return { edits, stray };
+    return { edits, stray: [] };
   }
 
   function undo(edit) {
     if (edit.run) {
       const r = edit.run;
       asUser();
-      if (r.node.isConnected) r.node.data = r.orig; else ui.hint("That piece was deleted outright — use Discard all, or retype it.");
-      markDirty(r.host);
+      r.span.textContent = r.core;
+      markDirty(r.span);
     } else panel[edit.kind].delete(edit.index);
     ui.render(true);
   }
@@ -178,16 +201,17 @@
   window.addEventListener("beforeunload", (e) => { if (dirtyGuard && collect().edits.length) e.preventDefault(); });
   window.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); }
-    if (e.key === "Escape" && inHost(e)) e.target.closest("[data-ww-host]").blur();
+    if (e.key === "Escape" && inHost(e)) e.target.closest("ww-text").blur();
   }, true);
 
   // ---- 4. Toolbar + drawer, in a shadow root so the site's CSS can't reach it ----
   const ui = (() => {
     const css = document.createElement("style");
     css.textContent = `
-      html.ww-on [data-ww-host] { cursor: text; outline: 1px dashed transparent; outline-offset: 3px; border-radius: 2px; transition: outline-color .15s; }
-      html.ww-on [data-ww-host]:hover { outline-color: rgba(138, 90, 34, .55); }
-      html.ww-on [data-ww-host]:focus { outline: 2px solid #8A5A22; }
+      html.ww-on ww-text[contenteditable] { cursor: text; outline: 1px dashed transparent; outline-offset: 2px; border-radius: 2px; transition: outline-color .15s; }
+      html.ww-on ww-text[contenteditable]:hover { outline-color: rgba(138, 90, 34, .55); }
+      html.ww-on ww-text[contenteditable]:focus { outline: 2px solid #8A5A22; }
+      html.ww-on ww-text[contenteditable]:empty, html.ww-on ww-text[contenteditable]:has(> br:only-child) { display: inline-block; min-width: 2ch; min-height: 1em; outline: 1px dashed rgba(138, 90, 34, .8); }
       [data-ww-dirty] { background-color: rgba(240, 180, 40, .28) !important; box-shadow: 0 0 0 2px rgba(240, 180, 40, .55) !important; }
       html { scroll-padding-bottom: 90px; }
       body { padding-bottom: 80px !important; }`;
@@ -309,13 +333,13 @@
         else if (!mapped) html += `<div class="warn">Couldn't line up the page text with the source (${snap.length} vs ${WW.texts.length} runs), so inline editing is off. The panel tabs still work.</div>`;
         if (stray.length) html += `<div class="warn">Some typed text landed outside the original wording and won't be saved: “${esc(stray.join("”, “").slice(0, 120))}”. Undo it and retype inside the existing words.</div>`;
         html += edits.length
-          ? edits.map((e, k) => `<div class="chg"><div class="where"><span>${esc(e.label || (e.run.host.closest("section, header, footer, main")?.querySelector("h1, h2, h3")?.textContent.trim().slice(0, 50) || "Page text"))}</span><button class="btn" data-undo="${k}">Undo</button></div>
+          ? edits.map((e, k) => `<div class="chg"><div class="where"><span>${esc(e.label || (e.run.span.closest("section, header, footer, main")?.querySelector("h1, h2, h3")?.textContent.trim().slice(0, 50) || "Page text"))}</span><button class="btn" data-undo="${k}">Undo</button></div>
               <div class="diff">${diffHtml(e.before, e.after)}</div></div>`).join("")
           : `<div class="empty">No unsaved changes. Click any text on the page to edit it.</div>`;
-        const hidden = runs.filter((r) => r.host && !r.host.getClientRects().length);
+        const hidden = live.filter((r) => !r.span.getClientRects().length);
         if (hidden.length) {
           html += `<h4>Hidden on screen right now</h4><p class="note">Messages the page only shows in certain states.</p>` +
-            hidden.map((r) => `<textarea data-run="${r.i}" rows="${Math.min(6, Math.ceil(r.node.data.length / 48) + 1)}">${esc(r.node.data.trim())}</textarea>`).join("");
+            hidden.map((r) => `<textarea data-run="${r.i}" rows="${Math.min(6, Math.ceil(r.span.textContent.length / 48) + 1)}">${esc(r.span.textContent)}</textarea>`).join("");
         }
       } else html = fieldList(tab);
       body.innerHTML = html;
@@ -327,11 +351,10 @@
         render();
       }));
       body.querySelectorAll("textarea[data-run]").forEach((t) => (t.oninput = () => {
-        const r = runs.find((x) => x.i === +t.dataset.run);
+        const r = live.find((x) => x.i === +t.dataset.run);
         asUser();
-        const lead = r.orig.match(/^\s*/)[0], trail = r.orig.match(/\s*$/)[0];
-        r.node.data = lead + t.value.replace(/\s*\n\s*/g, " ") + trail;
-        markDirty(r.host);
+        r.span.textContent = t.value.replace(/\s*\n\s*/g, " ");
+        markDirty(r.span);
         $(".count").textContent = collect().edits.length;
         $(".save").disabled = false;
       }));
@@ -353,7 +376,7 @@
   })();
 
   document.addEventListener("DOMContentLoaded", () => {
-    setupHosts();
+    setupRuns();
     let restore = null;
     try { restore = JSON.parse(sessionStorage.getItem("ww-scroll")); sessionStorage.removeItem("ww-scroll"); } catch {}
     if (restore && restore[0] === WW.page) {
