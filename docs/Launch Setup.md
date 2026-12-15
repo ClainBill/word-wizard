@@ -68,7 +68,11 @@ In the Google Cloud project linked to Play Console (or a new one, "Word Wizard")
 
 ## Google Play products (Monetize → Products)
 
-Needs a payments profile (merchant account) on the developer account.
+Needs a payments profile (merchant account) on the developer account. Then
+`python3 tool/launch/create_play_products.py` creates all three through the
+Play Developer API (idempotent; `--dry-run` first), using the RevenueCat
+service account below, which has app-level Play Console access (view
+financial data, manage orders and subscriptions, manage store presence).
 
 | Product id | Kind | Base plan / price (US$) | UK price |
 |---|---|---|---|
@@ -85,10 +89,12 @@ play-review@wcgill.com so test purchases are free.
 ## RevenueCat
 
 1. Project **Word Wizard**; app **Google Play** with package
-   `com.willcharlesgill.wordwizard`, service-account JSON from Google Cloud
-   (role in Play Console: View financial data, Manage orders and
-   subscriptions), Real-time developer notifications topic from RevenueCat
-   added under Play Console → Monetization setup.
+   `com.willcharlesgill.wordwizard` and the service-account JSON:
+   `revenuecat-play@word-wizard-509320.iam.gserviceaccount.com` (GCP roles
+   Pub/Sub Admin + Monitoring Viewer; key in hub secret
+   `WORDWIZARD_REVENUECAT_SA_JSON_B64`, base64). Then RevenueCat's
+   Real-time developer notifications topic goes in Play Console →
+   Monetization setup.
 2. Products: import the three above. Entitlement **`premium_active`** with
    all three attached. Offering **`default`** (current) with packages
    `$rc_monthly` → premium_monthly_v1, `$rc_annual` → premium_annual_v1,
