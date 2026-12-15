@@ -77,6 +77,11 @@ abstract class AuthService {
   /// the project's template carries one.
   Future<void> sendEmailCode(String email);
   Future<AuthUser> verifyEmailCode({required String email, required String code});
+
+  /// Email and password, for accounts made with a password in the Supabase
+  /// dashboard — the store reviewers' account. Nobody can sign up this way
+  /// from the app; everyone else uses the code or a social button.
+  Future<AuthUser> signInWithPassword({required String email, required String password});
   Future<void> signOut();
 
   /// Deletes the account on the server, then signs out locally. The store
@@ -152,6 +157,18 @@ class SupabaseAuthService implements AuthService {
       );
       final user = _toUser(response.user);
       if (user == null) throw const AuthException('That code didn\'t work. Try again.');
+      return user;
+    } on sb.AuthException catch (e) {
+      throw AuthException(_friendly(e, verifying: true));
+    }
+  }
+
+  @override
+  Future<AuthUser> signInWithPassword({required String email, required String password}) async {
+    try {
+      final response = await _client.auth.signInWithPassword(email: email.trim(), password: password);
+      final user = _toUser(response.user);
+      if (user == null) throw const AuthException('That email and password didn\'t match.');
       return user;
     } on sb.AuthException catch (e) {
       throw AuthException(_friendly(e, verifying: true));
@@ -353,6 +370,9 @@ class NoAuthService implements AuthService {
       throw const AuthException('Accounts aren\'t available in this build.');
   @override
   Future<AuthUser> verifyEmailCode({required String email, required String code}) async =>
+      throw const AuthException('Accounts aren\'t available in this build.');
+  @override
+  Future<AuthUser> signInWithPassword({required String email, required String password}) async =>
       throw const AuthException('Accounts aren\'t available in this build.');
   @override
   List<SocialProvider> get socialProviders => const [];

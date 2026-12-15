@@ -35,11 +35,12 @@ class SignInSheet extends StatefulWidget {
   State<SignInSheet> createState() => _SignInSheetState();
 }
 
-enum _Step { choose, code, browser }
+enum _Step { choose, code, browser, password }
 
 class _SignInSheetState extends State<SignInSheet> {
   final _email = TextEditingController();
   final _code = TextEditingController();
+  final _password = TextEditingController();
   final _emailFocus = FocusNode();
   _Step _step = _Step.choose;
 
@@ -65,6 +66,7 @@ class _SignInSheetState extends State<SignInSheet> {
     _signedIn?.cancel();
     _email.dispose();
     _code.dispose();
+    _password.dispose();
     _emailFocus.dispose();
     super.dispose();
   }
@@ -161,6 +163,26 @@ class _SignInSheetState extends State<SignInSheet> {
     }
   }
 
+  Future<void> _passwordSignIn() async {
+    final email = _email.text.trim();
+    if (!_emailShape.hasMatch(email) || _password.text.isEmpty) {
+      setState(() => _error = 'Enter the account\'s email and password.');
+      return;
+    }
+    setState(() {
+      _busy = 'password';
+      _error = null;
+    });
+    try {
+      final user = await widget.auth.signInWithPassword(email: email, password: _password.text);
+      if (mounted) _finish(user);
+    } on AuthException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final providers = widget.auth.socialProviders;
@@ -191,6 +213,10 @@ class _SignInSheetState extends State<SignInSheet> {
               error: _error,
               onSocial: _social,
               onSendCode: _sendCode,
+              onPassword: () => setState(() {
+                _step = _Step.password;
+                _error = null;
+              }),
             ),
             _Step.code => _CodeStep(
               key: const ValueKey('code'),
@@ -209,6 +235,18 @@ class _SignInSheetState extends State<SignInSheet> {
               key: const ValueKey('browser'),
               onBack: () => setState(() => _step = _Step.choose),
             ),
+            _Step.password => _PasswordStep(
+              key: const ValueKey('password'),
+              email: _email,
+              password: _password,
+              busy: _busy != null,
+              error: _error,
+              onSignIn: _passwordSignIn,
+              onBack: () => setState(() {
+                _step = _Step.choose;
+                _error = null;
+              }),
+            ),
           },
         ),
       ),
@@ -225,6 +263,7 @@ class _Choose extends StatelessWidget {
   final String? error;
   final ValueChanged<SocialProvider> onSocial;
   final VoidCallback onSendCode;
+  final VoidCallback onPassword;
 
   const _Choose({
     super.key,
@@ -235,6 +274,7 @@ class _Choose extends StatelessWidget {
     required this.error,
     required this.onSocial,
     required this.onSendCode,
+    required this.onPassword,
   });
 
   @override
@@ -303,7 +343,94 @@ class _Choose extends StatelessWidget {
         if (error != null) _ErrorLine(error!),
         const SizedBox(height: 14),
         const _Legal(),
+        // For accounts given a password in the dashboard — in practice the
+        // store reviewers'. Quiet on purpose: everyone else uses the code.
+        Center(
+          child: TextButton(
+            onPressed: anyBusy ? null : onPassword,
+            style: TextButton.styleFrom(foregroundColor: scheme.onSurfaceVariant),
+            child: const Text('Sign in with a password', style: TextStyle(fontSize: 12)),
+          ),
+        ),
       ],
+    );
+  }
+}
+
+/// Email and password, for accounts that were given one.
+class _PasswordStep extends StatelessWidget {
+  final TextEditingController email;
+  final TextEditingController password;
+  final bool busy;
+  final String? error;
+  final VoidCallback onSignIn;
+  final VoidCallback onBack;
+
+  const _PasswordStep({
+    super.key,
+    required this.email,
+    required this.password,
+    required this.busy,
+    required this.error,
+    required this.onSignIn,
+    required this.onBack,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final border = OutlineInputBorder(borderRadius: BorderRadius.circular(12));
+    return AutofillGroup(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _Header(
+            title: 'Sign in with a password',
+            subtitle: 'For accounts that were given a password. '
+                'Everyone else can sign in with an email code.',
+            onBack: onBack,
+          ),
+          const SizedBox(height: 22),
+          TextField(
+            controller: email,
+            enabled: !busy,
+            keyboardType: TextInputType.emailAddress,
+            autocorrect: false,
+            autofillHints: const [AutofillHints.email],
+            textInputAction: TextInputAction.next,
+            decoration: InputDecoration(
+              labelText: 'Email',
+              prefixIcon: const Icon(Icons.alternate_email),
+              border: border,
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: password,
+            enabled: !busy,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            autofillHints: const [AutofillHints.password],
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => onSignIn(),
+            decoration: InputDecoration(
+              labelText: 'Password',
+              prefixIcon: const Icon(Icons.lock_outline),
+              border: border,
+            ),
+          ),
+          if (error != null) _ErrorLine(error!),
+          const SizedBox(height: 18),
+          _BigButton(
+            label: 'Sign in',
+            busy: busy,
+            enabled: !busy,
+            onPressed: onSignIn,
+            filled: true,
+          ),
+        ],
+      ),
     );
   }
 }

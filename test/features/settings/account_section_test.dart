@@ -49,6 +49,14 @@ class _FakeAuth implements AuthService {
   }
 
   @override
+  Future<AuthUser> signInWithPassword({required String email, required String password}) async {
+    if (password != 'hunter2') throw const AuthException('That email and password didn\'t match.');
+    _user = AuthUser(id: 'u1', email: email.trim());
+    _changes.add(_user);
+    return _user!;
+  }
+
+  @override
   List<SocialProvider> get socialProviders => const [SocialProvider.google, SocialProvider.apple];
 
   @override
@@ -189,5 +197,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SignInSheet), findsNothing);
     expect(find.text('me@example.com'), findsOneWidget);
+  });
+
+  testWidgets('a password signs in a reviewer account', (tester) async {
+    await pump(tester);
+    await tester.pump();
+    await tester.tap(find.text('Sign in or create an account'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Sign in with a password'));
+    await tester.tap(find.text('Sign in with a password'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'Password'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Email'), 'review@example.com');
+    await tester.enterText(find.widgetWithText(TextField, 'Password'), 'wrong');
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.pumpAndSettle();
+    expect(find.text('That email and password didn\'t match.'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Password'), 'hunter2');
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SignInSheet), findsNothing);
+    expect(find.text('review@example.com'), findsOneWidget);
   });
 }
