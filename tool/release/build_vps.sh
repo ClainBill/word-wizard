@@ -28,11 +28,16 @@ mkdir -p "$work/assets/db" && cp "$dict" "$work/assets/db/dictionary.db"
 # key.properties from the Mac names a Mac path; point it at the VPS copy.
 sed "s#^storeFile=.*#storeFile=$secrets/word-wizard-upload.jks#" "$secrets/key.properties" > "$work/android/key.properties"
 chmod 600 "$work/android/key.properties"
+# The copy holds the keystore passwords: remove it however the build ends,
+# and stop Gradle's daemon (it holds ~2 GB on this 8 GB machine).
+cleanup() { rm -f "$work/android/key.properties"; (cd "$work/android" && ./gradlew --stop >/dev/null 2>&1) || true; }
+trap cleanup EXIT
 
 cd "$work"
 flutter pub get >/dev/null
 dart run build_runner build --delete-conflicting-outputs >/dev/null
-flutter build appbundle --release
+# The first full compile can run out of memory here; one retry clears it.
+flutter build appbundle --release || { echo "build failed; retrying once" >&2; flutter build appbundle --release; }
 version=$(grep -m1 '^version:' pubspec.yaml | awk '{print $2}' | tr '+' '-')
 aab=build/app/outputs/bundle/release/app-release.aab
 
@@ -50,5 +55,4 @@ PY
 mkdir -p "$out"
 dest=$out/word-wizard-$version-$sha.aab
 cp "$aab" "$dest"
-rm -f "$work/android/key.properties"
 echo "ok: $dest ($(du -h "$dest" | cut -f1)), signed with the upload key"
