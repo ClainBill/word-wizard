@@ -128,3 +128,24 @@ published AdMob disclosure guidance; check that page when filling this in.
 
 Note: the release build still points at the **dev** Supabase project, because prod doesn't exist yet
 (checklist §3). That's fine for internal/closed testing, but not for production.
+
+## Play Console state (2026-12-15, after sign-in)
+
+- App: "Word Wizard: Vocab & Crossword" in developer account "Aes inc.". William's own store listing
+  (text, icon, feature graphic, 7 screenshots) was already complete and kept as is.
+- All 11 setup tasks done: category Education; contact email + https://wordwizard.wcgill.com;
+  target age 13–15, 16–17, 18+; Data safety saved (William's answers); sign-in details saved.
+- Closed testing track "Alpha": countries US + UK, email list "Word Wizard Testers", feedback to
+  William's email. Opt-in links appear once the first release is rolled out.
+
+## Reviewer account
+
+- `play-review@wcgill.com` on the dev Supabase project, password in the hub secrets
+  (`WORDWIZARD_PLAY_REVIEWER_PASSWORD`) and in Play → App content → Sign-in details.
+- App side (crosswordler-port 8bd0b10, e6dc3b8): a quiet "Sign in with a password" link in the
+  sign-in sheet, and the app honours Premium set on the account's `entitlements` row.
+- Premium is granted by hand: `entitlements` row premium = true, store = 'grant',
+  product_id = 'reviewer_grant', no expiry.
+- **When RevenueCat goes live**, `entitlement-refresh` rewrites the row from RevenueCat and would
+  drop the grant. Before that, grant the reviewer a RevenueCat promotional `premium_active`
+  entitlement (app user id = the Supabase user id), or keep the grant out of the reconcile.
