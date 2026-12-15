@@ -32,6 +32,7 @@ import '../domain/reader/reader_analysis.dart';
 import '../services/ads_service.dart';
 import '../services/api_key_store.dart';
 import '../services/auth_service.dart';
+import '../services/account_grant.dart';
 import '../services/clipboard_service.dart';
 import '../services/feedback_service.dart';
 import '../services/founder_service.dart';
@@ -427,7 +428,20 @@ final premiumStatusProvider = StreamProvider<PremiumStatus>(
 /// first value.
 final isPremiumProvider = Provider<bool>((ref) {
   final status = ref.watch(premiumStatusProvider).valueOrNull;
-  return (status ?? ref.watch(purchasesServiceProvider).current).isPremium;
+  final bought = (status ?? ref.watch(purchasesServiceProvider).current).isPremium;
+  return bought || (ref.watch(grantedPremiumProvider).valueOrNull ?? false);
+});
+
+/// Overridden in `main` with the Supabase-backed reader when the build has
+/// a backend; the default grants nothing.
+final accountGrantApiProvider = Provider<AccountGrantApi>((ref) => const NoAccountGrantApi());
+
+/// Premium granted to the signed-in account on the server (see
+/// [AccountGrantApi]). Asked again whenever the account changes.
+final grantedPremiumProvider = FutureProvider<bool>((ref) async {
+  final user = ref.watch(authUserProvider).valueOrNull;
+  if (user == null) return false;
+  return ref.watch(accountGrantApiProvider).premiumGranted();
 });
 
 /// The live store prices. `autoDispose` so a paywall opened after a

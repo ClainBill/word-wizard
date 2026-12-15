@@ -15,6 +15,7 @@ import 'data/repositories/search_repository.dart';
 import 'data/repositories/settings_repository.dart';
 import 'data/repositories/study_repository.dart';
 import 'features/settings/licences_screen.dart' show registerDataLicences;
+import 'services/account_grant.dart';
 import 'services/ads_config.dart';
 import 'services/ads_service.dart';
 import 'services/ai_gateway.dart';
@@ -108,6 +109,7 @@ Future<_Boot> _boot(ValueNotifier<LaunchProgress> progress) async {
       premiumPromptsProvider.overrideWithValue(prompts),
       adsServiceProvider.overrideWithValue(ads),
       if (env.isConfigured) ...[
+        accountGrantApiProvider.overrideWithValue(SupabaseAccountGrantApi(Supabase.instance.client)),
         groupsApiProvider.overrideWithValue(SupabaseGroupsApi(Supabase.instance.client)),
         leaderboardApiProvider.overrideWithValue(SupabaseLeaderboardApi(Supabase.instance.client)),
       ],
