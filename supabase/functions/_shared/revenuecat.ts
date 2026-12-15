@@ -102,6 +102,31 @@ export function deriveEntitlement(subscriber: Subscriber, now = new Date()): Ent
   };
 }
 
+/** A Premium grant made by hand (store reviewers, comps): `premium_grants`. */
+export type Grant = { reason: string; expires_at: string | null };
+
+/**
+ * Pure: the store's row with an active manual grant folded in. A store
+ * purchase wins when both exist (it carries renewal and billing state); a
+ * grant only ever adds access, so a refresh from RevenueCat can't take
+ * away Premium that was granted by hand.
+ */
+export function applyGrant(row: EntitlementRow, grant: Grant | null, now = new Date()): EntitlementRow {
+  if (!grant || row.premium) return row;
+  const expires = grant.expires_at ? new Date(grant.expires_at) : null;
+  if (expires && expires.getTime() <= now.getTime()) return row;
+  return {
+    ...row,
+    premium: true,
+    access: expires ? "subscription" : "lifetime",
+    product_id: `grant:${grant.reason}`,
+    store: "manual",
+    expires_at: expires ? expires.toISOString() : null,
+    will_renew: null,
+    billing_issue: false,
+  };
+}
+
 /**
  * Every Founding Member transaction RevenueCat lists for the subscriber,
  * with whether it still counts. A transaction that no longer backs the
@@ -142,7 +167,11 @@ export async function fetchSubscriber(appUserId: string): Promise<Subscriber | n
 export async function reconcileUser(db: SupabaseClient, userId: string): Promise<EntitlementRow | null> {
   const subscriber = await fetchSubscriber(userId);
   if (!subscriber) return null;
-  const row = deriveEntitlement(subscriber);
+  const { data: grant, error: grantError } = await db.from("premium_grants")
+    .select("reason, expires_at").eq("user_id", userId).maybeSingle();
+  if (grantError) console.error("premium_grants read", grantError);
+  const storeRow = deriveEntitlement(subscriber);
+  const row = applyGrant(storeRow, (grant as Grant | null) ?? null);
   const { error } = await db.from("entitlements").upsert({
     user_id: userId,
     ...row,
@@ -154,7 +183,7 @@ export async function reconcileUser(db: SupabaseClient, userId: string): Promise
     return null;
   }
   // Founder inventory follows the store's word, one row per transaction.
-  for (const sale of founderTransactions(subscriber, row)) {
+  for (const sale of founderTransactions(subscriber, storeRow)) {
     const { error: saleError } = await db.rpc("founder_record_sale", {
       p_user: userId,
       p_transaction: sale.id,

@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { deriveEntitlement, founderTransactions } from "./revenuecat.ts";
+import { applyGrant, deriveEntitlement, founderTransactions } from "./revenuecat.ts";
 
 const now = new Date("2026-09-16T12:00:00Z");
 
@@ -92,4 +92,31 @@ Deno.test("Play's base-plan suffix doesn't hide the product", () => {
     entitlements: { premium_active: { expires_date: null, product_identifier: "premium_founder_lifetime_v1:lifetime", purchase_date: "2026-09-19T00:00:00Z" } },
   }, now);
   assertEquals(row.founder, true);
+});
+
+Deno.test("a manual grant keeps Premium when the store has none", () => {
+  const free = deriveEntitlement({}, now);
+  const row = applyGrant(free, { reason: "store_review", expires_at: null }, now);
+  assertEquals(row.premium, true);
+  assertEquals(row.access, "lifetime");
+  assertEquals(row.store, "manual");
+  assertEquals(row.product_id, "grant:store_review");
+  assertEquals(applyGrant(free, null, now), free);
+});
+
+Deno.test("an expired grant adds nothing; a dated one carries its expiry", () => {
+  const free = deriveEntitlement({}, now);
+  assertEquals(applyGrant(free, { reason: "comp", expires_at: "2026-09-01T00:00:00Z" }, now).premium, false);
+  const dated = applyGrant(free, { reason: "comp", expires_at: "2026-12-01T00:00:00Z" }, now);
+  assertEquals(dated.premium, true);
+  assertEquals(dated.access, "subscription");
+  assertEquals(dated.expires_at, "2026-12-01T00:00:00.000Z");
+});
+
+Deno.test("a store purchase wins over a grant", () => {
+  const bought = deriveEntitlement({
+    entitlements: { premium_active: { expires_date: "2026-10-16T12:00:00Z", product_identifier: "premium_monthly_v1:monthly", purchase_date: "2026-09-16T00:00:00Z" } },
+    subscriptions: { "premium_monthly_v1:monthly": { store: "play_store", expires_date: "2026-10-16T12:00:00Z", unsubscribe_detected_at: null, billing_issues_detected_at: null } },
+  }, now);
+  assertEquals(applyGrant(bought, { reason: "store_review", expires_at: null }, now), bought);
 });

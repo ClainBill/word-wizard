@@ -21,8 +21,10 @@ RevenueCat ── webhook ──▶ revenuecat-webhook ──▶ entitlements ro
 
 Premium in the app = RevenueCat entitlement `premium_active` **or** the
 server's `entitlements` row (premium, not expired). The webhook keeps that
-row in step with RevenueCat; a manual grant (store reviewers) is the same
-row with no expiry.
+row in step with RevenueCat. Manual grants (store reviewers, comps) live in
+`premium_grants` and are folded into that row on every reconcile, so a
+RevenueCat refresh can't take them away: `select public.grant_premium('play-review@wcgill.com', 'store_review');`
+in the SQL editor of each project.
 
 ## Environments
 
