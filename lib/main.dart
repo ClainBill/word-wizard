@@ -1,6 +1,7 @@
 import 'dart:async' show Completer, unawaited;
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
@@ -222,11 +223,15 @@ Future<PurchasesService> _connectStore(AppEnvironment env, AuthService auth) asy
 
 /// AdMob on the phones; nothing elsewhere. Starts in the background —
 /// never on the first frame's path. A failure to initialise (no network,
-/// consent SDK unhappy) means no ads this launch, not a crash.
+/// consent SDK unhappy) means no ads this launch, not a crash. A store
+/// build without real ad units (`ADMOB_*` defines) shows none rather than
+/// Google's sample ads.
 AdsService _connectAds({required bool Function() isPremium}) {
   if (!Platform.isAndroid && !Platform.isIOS) return const NoAdsService();
+  final config = AdsConfig.forPlatform(ios: Platform.isIOS);
+  if (config.isTest && !AppEnvironment.devTools && kReleaseMode) return const NoAdsService();
   return GoogleAdsService.start(
-    config: AdsConfig.forPlatform(ios: Platform.isIOS),
+    config: config,
     isPremium: isPremium,
   );
 }

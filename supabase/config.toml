@@ -39,7 +39,7 @@ enable_signup = true
 enable_anonymous_sign_ins = false
 
 [auth.email]
-enable_signup = true
+enabled = true
 double_confirm_changes = true
 enable_confirmations = false
 # One code an hour per address is plenty for a sign-in; it also stops the
@@ -48,27 +48,67 @@ max_frequency = "1m0s"
 otp_length = 6
 otp_expiry = 3600
 
-# The sign-in mail. The app accepts either the link in it or a code typed
-# in; the default template has only the link. To send the code as well
-# (supabase/templates/magic_link.html), the project needs custom SMTP —
-# the free tier's default provider refuses template changes and only
-# delivers to the org's own members. Gmail SMTP with an app password is
-# enough for dev (README, "Email"); then uncomment and `config push`.
-# [auth.email.template.magic_link]
-# subject = "Your Word Wizard sign-in code"
-# content_path = "./supabase/templates/magic_link.html"
+# Auth emails: Word Wizard-branded, built by tool/email/build_templates.py
+# (edit the script, not the HTML). The sign-in mail carries the six-digit
+# code the app asks for plus a link that opens the app. Custom templates
+# need custom SMTP (below); the default provider ignores them and only
+# delivers to the Supabase org's own members.
+[auth.email.template.magic_link]
+subject = "Your Word Wizard sign-in code: {{ .Token }}"
+content_path = "./supabase/templates/magic_link.html"
 
-# Providers are configured in the dashboard for hosted projects (client ids
-# and secrets are not committed). Locally, set them in supabase/.env.
+[auth.email.template.confirmation]
+subject = "Welcome to Word Wizard: your code is {{ .Token }}"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.invite]
+subject = "You're invited to Word Wizard"
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.email_change]
+subject = "Confirm your new Word Wizard email: {{ .Token }}"
+content_path = "./supabase/templates/email_change.html"
+
+[auth.email.template.recovery]
+subject = "Reset your Word Wizard password"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.reauthentication]
+subject = "Your Word Wizard confirmation code: {{ .Token }}"
+content_path = "./supabase/templates/reauthentication.html"
+
+# Mail goes out through Resend from the verified wcgill.com domain
+# (tool/launch/resend_domain.py sets up the DNS). The password is a Resend
+# API key with sending access, read from the environment at `config push`.
+[auth.email.smtp]
+enabled = true
+host = "smtp.resend.com"
+port = 465
+user = "resend"
+pass = "env(SMTP_PASS)"
+admin_email = "signin@wcgill.com"
+sender_name = "Word Wizard"
+
+[auth.rate_limit]
+# Sign-in mails per hour, project-wide. Supabase's default (2/h) is for its
+# own shared mailer; with custom SMTP this can match real traffic.
+email_sent = 100
+
+# Providers: client ids and secrets come from the environment at
+# `config push` (supabase/.env, never committed).
 [auth.external.apple]
 enabled = false
 client_id = "env(APPLE_CLIENT_ID)"
 secret = "env(APPLE_SECRET)"
 
+# Google: client_id is the *web* OAuth client (the app's serverClientId),
+# then the Android/iOS client ids, comma-separated, so native id tokens
+# verify. The secret is the web client's.
 [auth.external.google]
-enabled = false
-client_id = "env(GOOGLE_CLIENT_ID)"
+enabled = true
+client_id = "env(GOOGLE_CLIENT_IDS)"
 secret = "env(GOOGLE_SECRET)"
+skip_nonce_check = false
 
 [edge_runtime]
 enabled = true

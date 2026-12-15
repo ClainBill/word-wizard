@@ -1,0 +1,6 @@
+magic_link	Your Word Wizard sign-in code: {{ .Token }}
+confirmation	Welcome to Word Wizard: your code is {{ .Token }}
+invite	You're invited to Word Wizard
+email_change	Confirm your new Word Wizard email: {{ .Token }}
+recovery	Reset your Word Wizard password
+reauthentication	Your Word Wizard confirmation code: {{ .Token }}

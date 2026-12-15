@@ -175,13 +175,15 @@ class SupabaseAuthService implements AuthService {
     }
   }
 
-  /// Apple's button is a store requirement wherever another social sign-in
-  /// is offered, and works on Android through the browser; Google works
-  /// everywhere. Apple first on Apple devices, Google first elsewhere.
+  /// Apple's button is an App Store requirement wherever another social
+  /// sign-in is offered; on Android it goes through the browser and is
+  /// shown only once the Apple provider is set up
+  /// ([AppEnvironment.appleOnAndroid]). Google works everywhere. Apple
+  /// first on Apple devices, Google first elsewhere.
   @override
   List<SocialProvider> get socialProviders => Platform.isIOS || Platform.isMacOS
       ? const [SocialProvider.apple, SocialProvider.google]
-      : const [SocialProvider.google, SocialProvider.apple];
+      : [SocialProvider.google, if (_env.appleOnAndroid) SocialProvider.apple];
 
   @override
   Future<AuthUser?> signInWith(SocialProvider provider) async {
@@ -189,13 +191,13 @@ class SupabaseAuthService implements AuthService {
       switch (provider) {
         case SocialProvider.google:
           final nativeId = Platform.isIOS ? _env.googleIosClientId : _env.googleWebClientId;
-          if (nativeId.isEmpty) return _signInViaBrowser(sb.OAuthProvider.google);
-          return _signInWithGoogleNatively();
+          if (nativeId.isEmpty) return await _signInViaBrowser(sb.OAuthProvider.google);
+          return await _signInWithGoogleNatively();
         case SocialProvider.apple:
           if (!(Platform.isIOS || Platform.isMacOS)) {
-            return _signInViaBrowser(sb.OAuthProvider.apple);
+            return await _signInViaBrowser(sb.OAuthProvider.apple);
           }
-          return _signInWithAppleNatively();
+          return await _signInWithAppleNatively();
       }
     } on AuthCancelled {
       rethrow;
