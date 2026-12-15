@@ -41,7 +41,7 @@ Version: `1.0.0+2`.
 **Short description** (80 max):
 
 ```
-Daily crosswords built from the words you're learning, plus an offline dictionary
+Daily crosswords built from the words you're learning, and an offline dictionary
 ```
 
 **Full description** (4000 max):
