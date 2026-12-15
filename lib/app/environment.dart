@@ -70,8 +70,14 @@ class AppEnvironment {
         'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBuYmVuaHRoeWJtc3phdnRvbnJqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk2MTM2NTMsImV4cCI6MjEwNTE4OTY1M30.gRVa79LCVg5wgECOTDksIQ6Qn1p2GR21B2s0-XxbiyE',
   );
 
-  /// Fill in once the lexery-prod project exists (supabase/README.md).
-  static const _prod = AppEnvironment(env: AppEnv.prod, supabaseUrl: '', supabaseAnonKey: '');
+  /// "Word Wizard (prod)", created 2026-12-15 (docs/Launch Setup.md).
+  static const _prod = AppEnvironment(
+    env: AppEnv.prod,
+    supabaseUrl: 'https://ddxicixdjrdtsatlxjai.supabase.co',
+    supabaseAnonKey:
+        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRkeGljaXhkanJkdHNhdGx4amFpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczNjI3MDYsImV4cCI6MjExMjkzODcwNn0.kwKtWvQ912aEQc-uu5NuIRU8VkYjwrhAkIM3scr7BfQ',
+    revenueCatGoogleKey: 'goog_vHSxcfpanLusYNJfIUWuNBpgPUr',
+  );
 
   static const String _selected = String.fromEnvironment('ENV', defaultValue: kReleaseMode ? 'prod' : 'dev');
 

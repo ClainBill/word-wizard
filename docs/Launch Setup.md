@@ -30,7 +30,7 @@ in the SQL editor of each project.
 
 | | dev | prod |
 |---|---|---|
-| Supabase | `pnbenhthybmszavtonrj` (lexery-dev) | lexery-prod (create; same org and region) |
+| Supabase | `pnbenhthybmszavtonrj` ("Word Wizard", us-east-2) | `ddxicixdjrdtsatlxjai` ("Word Wizard (prod)", us-east-2, Free plan, created 2026-12-15) |
 | Builds | debug, or `--dart-define=ENV=dev` | every release build unless told otherwise |
 | Values | `AppEnvironment._dev` | `AppEnvironment._prod` |
 
@@ -78,9 +78,14 @@ financial data, manage orders and subscriptions, manage store presence).
 
 | Product id | Kind | Base plan / price (US$) | UK price |
 |---|---|---|---|
-| `premium_monthly_v1` | Subscription | base plan `monthly`, auto-renewing 1 month, 4.99 | £4.99 |
-| `premium_annual_v1` | Subscription | base plan `annual`, auto-renewing 1 year, 29.99 | £29.99 |
-| `premium_founder_lifetime_v1` | One-time product | 34.99, buy option `lifetime` | £34.99 |
+| `premium_monthly_v1` | Subscription | base plan `monthly`, auto-renewing 1 month, 4.99 | £4.69 |
+| `premium_annual_v1` | Subscription | base plan `annual`, auto-renewing 1 year, 29.99 | £27.99 |
+| `premium_founder_lifetime_v1` | One-time product | 34.99, purchase option `lifetime` | £32.49 |
+
+Created and active 2026-12-15 in all regions at Play's conversion of the US
+price (UK and others as converted, tax-inclusive). The service account can
+read products but got 403 on writes the same day, so they were made in the
+console; the script remains for later regions/products.
 
 Names: "Word Wizard Premium (monthly)", "(annual)", "Founding Member
 (lifetime)". Benefits: daily crosswords with the AI editor, Word Hunt, recall
@@ -89,6 +94,13 @@ Licence testing (Settings → License testing): add the tester list and
 play-review@wcgill.com so test purchases are free.
 
 ## RevenueCat
+
+Done 2026-12-15: project `7ce38699`, Play app `appae03bcec4d` (valid
+credentials, RTDN topic `projects/word-wizard-509320/topics/Play-Store-Notifications`
+connected in Play), products imported, entitlement `premium_active`
+(all three), offering `default` (current: Monthly/Annual/Lifetime), webhook
+to prod (test event → 200), secret v1 key in hub secret
+`WORDWIZARD_REVENUECAT_API_KEY` and prod function secrets.
 
 1. Project **Word Wizard**; app **Google Play** with package
    `com.willcharlesgill.wordwizard` and the service-account JSON:

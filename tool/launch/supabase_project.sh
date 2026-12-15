@@ -27,13 +27,13 @@ supabase link --project-ref "$ref" >/dev/null
 echo "== migrations"
 supabase db push --yes --remote --include-all -p "$SUPABASE_DB_PASSWORD"
 echo "== functions"
-supabase functions deploy --use-api --project-ref "$ref"
+supabase functions deploy --use-api --yes --project-ref "$ref"
 echo "== function secrets"
 # Only the keys the functions read; auth settings stay out of the runtime.
-grep -E '^(OPENAI_API_KEY|REVENUECAT_API_KEY|REVENUECAT_WEBHOOK_SECRET|AI_[A-Z_]+|FEEDBACK_[A-Z_]+)=' "$env_file" \
+grep -E '^(OPENAI_API_KEY|REVENUECAT_API_KEY|REVENUECAT_WEBHOOK_SECRET|AI_[A-Z_]+|FEEDBACK_[A-Z_]+)=.+' "$env_file" \
   > "${TMPDIR:-/tmp}/fn-secrets.$$" || true
 if [[ -s ${TMPDIR:-/tmp}/fn-secrets.$$ ]]; then
-  supabase secrets set --project-ref "$ref" --env-file "${TMPDIR:-/tmp}/fn-secrets.$$" >/dev/null
+  supabase secrets set --yes --project-ref "$ref" --env-file "${TMPDIR:-/tmp}/fn-secrets.$$" >/dev/null
   echo "set: $(cut -d= -f1 "${TMPDIR:-/tmp}/fn-secrets.$$" | tr '\n' ' ')"
 fi
 rm -f "${TMPDIR:-/tmp}/fn-secrets.$$"
